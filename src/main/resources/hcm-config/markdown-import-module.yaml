@@ -1,0 +1,11 @@
+definitions:
+  config:
+    /hippo:configuration/hippo:modules/markdown-import:
+      jcr:primaryType: hipposys:module
+      hipposys:className: nl.michaelmetternich.brxm.markdownimport.MarkdownImportModule
+      hipposys:cmsonly: true
+      /hippo:moduleconfig:
+        jcr:primaryType: hipposys:moduleconfig
+        jaxrs.endpoint.address: /markdown-import
+        content.root: /content/documents
+        authorization.permission: hippo:author

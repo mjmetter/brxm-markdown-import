@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Send a Markdown file with YAML front matter to the brxm-markdown-import endpoint.
+#
+#   md-import [--publish] FILE.md
+#
+# Environment:
+#   MD_IMPORT_USER, MD_IMPORT_PASSWORD  CMS credentials (required)
+#   MD_IMPORT_URL                       endpoint (default http://localhost:8080/cms/ws/markdown-import/documents)
+#
+# When a document is created and the file has no "id:" in its front matter, the id of the new document
+# is written into the file, so the next run updates the same document.
+set -euo pipefail
+
+usage() {
+  echo "usage: md-import [--publish] FILE.md" >&2
+  exit 2
+}
+
+publish=false
+file=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --publish) publish=true ;;
+    -h|--help) usage ;;
+    -*) echo "md-import: unknown option $1" >&2; usage ;;
+    *) [ -z "$file" ] || usage; file="$1" ;;
+  esac
+  shift
+done
+[ -n "$file" ] || usage
+[ -f "$file" ] || { echo "md-import: no such file: $file" >&2; exit 2; }
+
+if [ -z "${MD_IMPORT_USER:-}" ] || [ -z "${MD_IMPORT_PASSWORD:-}" ]; then
+  echo "md-import: set MD_IMPORT_USER and MD_IMPORT_PASSWORD" >&2
+  exit 2
+fi
+
+url="${MD_IMPORT_URL:-http://localhost:8080/cms/ws/markdown-import/documents}"
+# The values go into a curl config line: a line break would add options.
+case "${MD_IMPORT_USER}${MD_IMPORT_PASSWORD}${url}" in
+  *$'\n'*|*$'\r'*) echo "md-import: credentials and URL must not contain line breaks" >&2; exit 2 ;;
+esac
+if [ "$publish" = true ]; then
+  url="${url}?publish=true"
+fi
+
+# Credentials go to curl on stdin (curl -K -), so they do not show up in the process list.
+# curl's config file format needs backslash and double quote escaped.
+escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+user_pass="$(escape "${MD_IMPORT_USER}:${MD_IMPORT_PASSWORD}")"
+
+response="$(printf 'user = "%s"\nurl = "%s"\n' "$user_pass" "$(escape "$url")" |
+  curl -sS -K - -X POST \
+    -H 'Content-Type: text/markdown; charset=utf-8' \
+    --data-binary "@${file}" \
+    -w '\n%{http_code}')" || { echo "md-import: request failed" >&2; exit 1; }
+
+status="${response##*$'\n'}"
+body="${response%$'\n'*}"
+
+case "$status" in
+  2??) ;;
+  *) echo "$body" >&2; echo "md-import: HTTP $status" >&2; exit 1 ;;
+esac
+
+echo "$body"
+
+if [ "$status" = "201" ]; then
+  # Is there an "id:" line inside the front matter (between the opening and closing marker)?
+  has_id="$(awk 'NR==1 {next} /^(---|\.\.\.)[ \t\r]*$/ {exit} /^id:/ {print "yes"; exit}' "$file")"
+  id="$(printf '%s' "$body" | sed -n 's/.*"id" *: *"\([0-9a-fA-F-]*\)".*/\1/p' | head -n 1)"
+  if [ -z "$has_id" ] && [ -n "$id" ]; then
+    tmp="$(mktemp "${file}.XXXXXX")"
+    awk -v id="$id" 'NR==1 {print; print "id: " id; next} {print}' "$file" > "$tmp"
+    cat "$tmp" > "$file"
+    rm -f "$tmp"
+    echo "md-import: wrote id $id into $file" >&2
+  fi
+fi

@@ -1,0 +1,5 @@
+group: hippo-cms
+project:
+    name: brxm-markdown-import
+    after: hippo-cms
+module: brxm-markdown-import-repository
