@@ -16,8 +16,22 @@ running CMS. No conversion to YAML, no restart.
 - `bin/md-import` is a small bash script that sends a file and writes the id of a new document back into it,
   so the next run updates the same document.
 
-Status: tested with unit tests against a fake store; the JCR/workflow part has to be verified against a running
-CMS (see "Verifying an installation"). It relies on brXM 16.1 internals (see "Notes").
+Status: tested with brXM **16.1.0 community edition** (see "Tested"). It relies on brXM 16.1 internals (see
+"Notes").
+
+## Tested
+
+Unit tests (`mvn verify`) cover the front matter parsing, Markdown rendering, field mapping, the create and
+update rules, the REST mapping and the send script. The workflow part was verified by hand against a running
+brXM 16.1.0 community edition CMS, with one admin user:
+
+- Tested: `401` without or with wrong credentials; create (`201`, id written back, draft and unpublished
+  variants, fields, rich text, display name); unknown field (`400`, nothing created); update (`200`, preview
+  only); `--publish` (`200`, live); no id for an existing name (`409`); unknown id (`404`); missing folder
+  (`400`).
+- Not tested: `403` for a user without the author role, and `409 document-in-use` for a document another user
+  has open in the editor (both need a second user).
+- Other brXM versions: untested.
 
 ## Install
 
