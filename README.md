@@ -50,7 +50,7 @@ brXM 16.1.0 community edition CMS, with one admin user:
    <dependency>
      <groupId>nl.michaelmetternich</groupId>
      <artifactId>brxm-markdown-import</artifactId>
-     <version>0.1.0-SNAPSHOT</version>
+     <version>1.0.0</version>
    </dependency>
    ```
 
