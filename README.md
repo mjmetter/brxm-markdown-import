@@ -7,6 +7,8 @@ running CMS. No conversion to YAML, no restart.
 > Unofficial. This is an independent open-source project and is not affiliated with, endorsed by or supported
 > by Bloomreach.
 
+How it was built, with the workflow skill: [Building a tool with my own workflow](https://michaelmetternich.com/articles/building-a-tool-with-my-own-workflow/).
+
 - Works for any document type: the front matter keys are matched against the fields of the type, read from the
   CMS at request time.
 - The Markdown body is rendered to HTML (commonmark, with tables) and stored in the type's rich text field,
