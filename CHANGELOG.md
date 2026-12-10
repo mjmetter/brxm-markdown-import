@@ -1,0 +1,46 @@
+# Changelog
+
+Notable changes to brxm-markdown-import. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+A breaking change needs a new major version. Breaking means that something which worked
+before stops working or behaves differently:
+
+- the front matter: a reserved key removed or renamed, or its meaning changed; a field value
+  that was accepted is now rejected
+- the API: the endpoint path or its default configuration, the response fields, the HTTP
+  status codes or the error codes
+- the send script `bin/md-import`: its options, environment variables, exit codes, or the way
+  it writes the id into the file
+- the brXM versions it runs on
+
+## [Unreleased]
+
+### Added
+
+- Security policy, contribution guide and code of conduct.
+- CI runs `mvn verify` on every pull request; Dependabot proposes dependency and GitHub Actions
+  updates (brXM minor and major versions are upgraded by hand).
+
+## [1.0.0] - 2026-12-02
+
+First release, tested with brXM 16.1.0 community edition.
+
+- REST endpoint in the CMS webapp (`/cms/ws/markdown-import/documents`): send a Markdown file
+  with YAML front matter and it creates or updates a document in the running CMS, without a
+  restart.
+- Works for any document type: front matter keys are matched against the fields of the type,
+  read from the CMS at request time. Text, boolean, whole number, decimal, date and
+  multi-valued text fields.
+- The body is rendered to HTML (CommonMark with tables) and stored in the type's rich text
+  field, through the CMS's own rich text filter.
+- Documents are created, edited and optionally published (`?publish=true`) through the brXM
+  workflow API, as the authenticated CMS user.
+- All input is validated before anything is written; errors are JSON with a status, a code
+  and the field.
+- `bin/md-import`: a bash script that sends a file and writes the id of a new document back
+  into it, so the next run updates the same document.
+
+[Unreleased]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/mjmetter/brxm-markdown-import/releases/tag/v1.0.0

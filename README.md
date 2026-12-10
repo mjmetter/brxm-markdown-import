@@ -199,6 +199,12 @@ JUnit 5 and Mockito. Everything that does not need a repository (front matter, M
 create/update rules, the REST resource, the send script against a stub server) is unit-tested; `jcr/` is the
 thin glue to the workflow API.
 
+## Contributing and security
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md). Please report security problems privately, as described in
+[SECURITY.md](SECURITY.md), not in a public issue.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
