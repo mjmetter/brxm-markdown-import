@@ -25,7 +25,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <brxm.version>16.1.0</brxm.version>
     <cxf.version>4.0.5</cxf.version>
-    <jackson.version>2.17.2</jackson.version>
+    <jackson.version>2.18.11</jackson.version>
     <commonmark.version>0.24.0</commonmark.version>
   </properties>
 
