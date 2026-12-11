@@ -17,6 +17,8 @@ before stops working or behaves differently:
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-11
+
 ### Added
 
 - Published to Maven Central (`nl.michaelmetternich:brxm-markdown-import`): add the dependency
@@ -25,6 +27,12 @@ before stops working or behaves differently:
 - Security policy, contribution guide and code of conduct.
 - CI runs `mvn verify` on every pull request; Dependabot proposes dependency and GitHub Actions
   updates (brXM minor and major versions are upgraded by hand).
+
+### Changed
+
+- commonmark, shaded into the jar, from 0.24.0 to 0.33.0. The rendered HTML can differ in
+  details from 1.0.0.
+- Compiled against brXM 16.1.1 (was 16.1.0). Still tested with 16.1.0 community edition.
 
 ## [1.0.0] - 2026-12-02
 
@@ -45,5 +53,6 @@ First release, tested with brXM 16.1.0 community edition.
 - `bin/md-import`: a bash script that sends a file and writes the id of a new document back
   into it, so the next run updates the same document.
 
-[Unreleased]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/mjmetter/brxm-markdown-import/releases/tag/v1.0.0

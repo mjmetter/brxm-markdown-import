@@ -6,7 +6,7 @@
 
   <groupId>nl.michaelmetternich</groupId>
   <artifactId>brxm-markdown-import</artifactId>
-  <version>1.0.1-SNAPSHOT</version>
+  <version>1.0.1</version>
   <packaging>jar</packaging>
 
   <name>Markdown import for Bloomreach Experience Manager (community edition)</name>

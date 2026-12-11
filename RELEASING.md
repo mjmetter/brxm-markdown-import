@@ -31,6 +31,15 @@ in the portal before publishing it.
    gpg --keyserver keyserver.ubuntu.com --send-keys FINGERPRINT
    ```
 
+   Current key (since 2026-12-11): ed25519, fingerprint
+   `62EE C9FC 4251 A968 1D66 42F8 56EF 207C AD00 9E53`, uid `opensource@michaelmetternich.com`,
+   expires 2028-12-10. Extend it before then (`gpg --quick-set-expire FINGERPRINT 2y`) and send it to
+   the keyservers again.
+
+   If the GPG step fails with "Exit code: 2", the passphrase prompt didn't come up in time: sign
+   any file once (`echo test | gpg --clearsign`) so the agent caches the passphrase, then run Maven
+   again.
+
 ## Each release
 
 `main` only takes changes through a pull request, so the release version goes in through one too.
