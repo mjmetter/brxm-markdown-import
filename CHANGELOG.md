@@ -19,6 +19,9 @@ before stops working or behaves differently:
 
 ### Added
 
+- Published to Maven Central (`nl.michaelmetternich:brxm-markdown-import`): add the dependency
+  to the CMS webapp, no need to build it yourself first. Releases include sources and javadoc
+  jars and are signed with GPG.
 - Security policy, contribution guide and code of conduct.
 - CI runs `mvn verify` on every pull request; Dependabot proposes dependency and GitHub Actions
   updates (brXM minor and major versions are upgraded by hand).

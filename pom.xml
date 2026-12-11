@@ -20,6 +20,26 @@
     </license>
   </licenses>
 
+  <developers>
+    <developer>
+      <id>mjmetter</id>
+      <name>Michael Metternich</name>
+      <url>https://github.com/mjmetter</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/mjmetter/brxm-markdown-import.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/mjmetter/brxm-markdown-import.git</developerConnection>
+    <url>https://github.com/mjmetter/brxm-markdown-import</url>
+    <tag>HEAD</tag>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/mjmetter/brxm-markdown-import/issues</url>
+  </issueManagement>
+
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -182,6 +202,72 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Release to Maven Central: mvn -P release deploy. Adds the sources and javadoc jars, signs
+         every file with GPG and uploads the bundle to the Central Portal (central.sonatype.com).
+         Needs a GPG key and a portal user token in ~/.m2/settings.xml (server id "central");
+         see RELEASING.md. Normal builds and CI don't use this profile. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <!-- Upload and validate only; check the deployment in the portal, then press Publish. -->
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 
   <repositories>
     <repository>
