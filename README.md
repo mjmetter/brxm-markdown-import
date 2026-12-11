@@ -37,26 +37,24 @@ brXM 16.1.0 community edition CMS, with one admin user:
 
 ## Install
 
-1. Build and install it:
-
-   ```
-   mvn install
-   ```
-
-   Needs Java 17. The jar is self-contained apart from the brXM libraries: commonmark is shaded and relocated
-   into it.
-
-2. Add it to the CMS webapp of your project (`cms/pom.xml`):
+1. Add it to the CMS webapp of your project (`cms/pom.xml`):
 
    ```xml
    <dependency>
      <groupId>nl.michaelmetternich</groupId>
      <artifactId>brxm-markdown-import</artifactId>
-     <version>1.0.0</version>
+     <version>1.0.1</version>
    </dependency>
    ```
 
-3. Rebuild and restart the CMS once. The module registers itself through its own HCM module
+   It is on Maven Central, which every Maven build uses by default: no extra repository needed. Needs
+   Java 17. The jar is self-contained apart from the brXM libraries: commonmark is shaded and relocated
+   into it, so it adds no dependencies to your project.
+
+   To build it yourself instead: clone this repository, run `mvn install` and use the version in
+   `pom.xml`.
+
+2. Rebuild and restart the CMS once. The module registers itself through its own HCM module
    (`hcm-module.yaml`, `hcm-config/markdown-import-module.yaml`); afterwards
    `/hippo:configuration/hippo:modules/markdown-import` exists in the console.
 
