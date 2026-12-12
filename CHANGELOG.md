@@ -30,9 +30,9 @@ before stops working or behaves differently:
 
 ### Changed
 
-- commonmark, shaded into the jar, from 0.24.0 to 0.33.0. The rendered HTML can differ in
-  details from 1.0.0.
-- Compiled against brXM 16.1.1 (was 16.1.0). Still tested with 16.1.0 community edition.
+- commonmark, shaded into the jar, from 0.24.0 to 0.33.0. Rendered HTML can differ in details
+  from 1.0.0; for the Markdown tested so far it is identical.
+- Compiled against brXM 16.1.1 (was 16.1.0), and tested with 16.1.1 community edition.
 
 ## [1.0.0] - 2026-12-02
 
