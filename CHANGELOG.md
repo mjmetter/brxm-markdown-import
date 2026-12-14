@@ -17,6 +17,17 @@ before stops working or behaves differently:
 
 ## [Unreleased]
 
+### Added
+
+- Hero images: an image link field in the front matter names an image file sent in the same
+  request (`multipart/form-data`, with an `X-Requested-By` header). The image is stored in the
+  gallery folder given by the new `imageFolder` key, with the CMS's own variants and upload
+  limits, and linked from the field. A changed image is replaced only when this document alone
+  shows it; otherwise `409`, and nothing is written.
+- `bin/md-import` sends the image files the front matter refers to.
+- Module setting `gallery.root` (default `/content/gallery`).
+- The response has an `images` list.
+
 ## [1.0.1] - 2026-12-14
 
 ### Added

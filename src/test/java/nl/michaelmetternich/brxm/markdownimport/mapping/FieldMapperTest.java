@@ -34,7 +34,8 @@ class FieldMapperTest {
             new FieldSpec("website:rank", FieldKind.LONG, false),
             new FieldSpec("website:score", FieldKind.DOUBLE, false),
             new FieldSpec("website:content", FieldKind.HTML, false),
-            new FieldSpec("website:image", FieldKind.UNSUPPORTED, false)));
+            new FieldSpec("website:image", FieldKind.UNSUPPORTED, false),
+            new FieldSpec("website:hero", FieldKind.IMAGE_LINK, false)));
 
     private static final DocumentTypeSpec TWO_HTML = new DocumentTypeSpec("x:page", "x", List.of(
             new FieldSpec("x:left", FieldKind.HTML, false), new FieldSpec("x:right", FieldKind.HTML, false)));
@@ -151,5 +152,18 @@ class FieldMapperTest {
     void rejectsBodyWhenNoHtmlField() {
         assertCode("no-html-field", () -> map(NO_HTML, Map.of(), "<p>x</p>"));
         assertNull(map(NO_HTML, Map.of(), "").htmlFieldPath());
+    }
+
+    @Test
+    void imageFieldBecomesAReferenceToASentFile() {
+        MappedFields fields = mapper.map(ARTICLE, java.util.Map.of("hero", " images/hero.png "), "",
+                java.util.Optional.empty());
+        assertTrue(fields.values().contains(new FieldValue.ImageFileValue("website:hero", "images/hero.png")));
+        for (Object bad : new Object[] {"", 3L, java.util.List.of("a.png")}) {
+            ImportException e = assertThrows(ImportException.class, () -> mapper.map(ARTICLE,
+                    java.util.Map.of("hero", bad), "", java.util.Optional.empty()));
+            assertEquals("invalid-value", e.code());
+            assertEquals("hero", e.field());
+        }
     }
 }

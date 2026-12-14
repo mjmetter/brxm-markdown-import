@@ -15,6 +15,7 @@ import nl.michaelmetternich.brxm.markdownimport.model.FieldSpec;
 final class ContentTypeSpecs {
 
     private static final String HTML_TYPE = "hippostd:html";
+    private static final String IMAGE_LINK_TYPE = "hippogallerypicker:imagelink";
 
     private ContentTypeSpecs() {
     }
@@ -51,7 +52,16 @@ final class ContentTypeSpecs {
     }
 
     private static FieldKind childKind(ContentTypeItem item) {
-        boolean html = HTML_TYPE.equals(item.getEffectiveType()) || HTML_TYPE.equals(item.getItemType());
-        return html && !item.isMultiple() ? FieldKind.HTML : FieldKind.UNSUPPORTED;
+        if (item.isMultiple()) {
+            return FieldKind.UNSUPPORTED;
+        }
+        if (is(item, HTML_TYPE)) {
+            return FieldKind.HTML;
+        }
+        return is(item, IMAGE_LINK_TYPE) ? FieldKind.IMAGE_LINK : FieldKind.UNSUPPORTED;
+    }
+
+    private static boolean is(ContentTypeItem item, String type) {
+        return type.equals(item.getEffectiveType()) || type.equals(item.getItemType());
     }
 }

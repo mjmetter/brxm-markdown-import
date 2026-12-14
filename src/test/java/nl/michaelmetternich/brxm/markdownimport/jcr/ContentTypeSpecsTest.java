@@ -70,6 +70,6 @@ class ContentTypeSpecsTest {
                 new FieldSpec("website:score", FieldKind.DOUBLE, false),
                 new FieldSpec("website:link", FieldKind.UNSUPPORTED, false),
                 new FieldSpec("website:content", FieldKind.HTML, false),
-                new FieldSpec("website:image", FieldKind.UNSUPPORTED, false)), spec.fields());
+                new FieldSpec("website:image", FieldKind.IMAGE_LINK, false)), spec.fields());
     }
 }

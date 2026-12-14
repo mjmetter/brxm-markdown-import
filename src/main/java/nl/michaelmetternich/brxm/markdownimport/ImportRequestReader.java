@@ -22,7 +22,7 @@ public final class ImportRequestReader {
         }
         return new ImportRequest(id, reserved(fields, "type"), reserved(fields, "folder"),
                 reserved(fields, "name"), reserved(fields, "displayName"), reserved(fields, "bodyField"),
-                fields);
+                reserved(fields, "imageFolder"), fields);
     }
 
     private static String reserved(Map<String, Object> fields, String key) {

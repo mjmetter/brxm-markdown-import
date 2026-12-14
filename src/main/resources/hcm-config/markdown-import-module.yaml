@@ -8,4 +8,5 @@ definitions:
         jcr:primaryType: hipposys:moduleconfig
         jaxrs.endpoint.address: /markdown-import
         content.root: /content/documents
+        gallery.root: /content/gallery
         authorization.permission: hippo:author

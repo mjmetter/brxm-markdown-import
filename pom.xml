@@ -87,6 +87,19 @@
       <version>${brxm.version}</version>
       <scope>provided</scope>
     </dependency>
+    <!-- The CMS's own image processing (thumbnails and variants, as an upload in the editor makes them) -->
+    <dependency>
+      <groupId>org.onehippo.cms7</groupId>
+      <artifactId>hippo-cms-api</artifactId>
+      <version>${brxm.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.onehippo.cms7</groupId>
+      <artifactId>hippo-cms-gallery-frontend</artifactId>
+      <version>${brxm.version}</version>
+      <scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>javax.jcr</groupId>
       <artifactId>jcr</artifactId>

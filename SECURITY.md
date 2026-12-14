@@ -33,6 +33,10 @@ scope:
 - **Writing outside the requested place:** creating documents outside `content.root` or the
   requested folder, or updating a document the given `id` doesn't belong to, through path,
   name or id manipulation.
+- **Images:** storing images outside `gallery.root` or the requested folder; replacing an
+  image that another document shows; files that are not the image type they claim to be, or
+  that get past the upload limits; a cross-site multipart request (from a browser that is logged
+  in to the CMS) that gets through without the `X-Requested-By` header.
 - **Script injection in stored rich text:** front matter or Markdown that ends up as script in
   the stored HTML, for example raw HTML in the Markdown or links with `javascript:` URLs.
 - **Information leaks in error responses:** stack traces, internal details or JCR paths beyond
