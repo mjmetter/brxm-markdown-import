@@ -53,7 +53,7 @@ running brXM 16.1.0 community edition CMS, with one admin user:
    <dependency>
      <groupId>nl.michaelmetternich</groupId>
      <artifactId>brxm-markdown-import</artifactId>
-     <version>1.0.1</version>
+     <version>1.1.0</version>
    </dependency>
    ```
 

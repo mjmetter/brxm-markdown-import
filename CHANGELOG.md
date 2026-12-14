@@ -17,6 +17,8 @@ before stops working or behaves differently:
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Added
 
 - Hero images: an image link field in the front matter names an image file sent in the same
@@ -64,6 +66,7 @@ First release, tested with brXM 16.1.0 community edition.
 - `bin/md-import`: a bash script that sends a file and writes the id of a new document back
   into it, so the next run updates the same document.
 
-[Unreleased]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/mjmetter/brxm-markdown-import/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/mjmetter/brxm-markdown-import/releases/tag/v1.0.0
