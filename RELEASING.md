@@ -52,16 +52,19 @@ in the portal before publishing it.
    ```
 
    Commit `chore: release X.Y.Z`, open a pull request, merge it once CI is green.
-2. On the updated `main`, build and upload:
+2. On the updated `main`, build and upload. Sign something first so the GPG agent has the
+   passphrase cached (Maven's own prompt tends to time out):
 
    ```
+   echo test | gpg --clearsign > /dev/null
    mvn -P release clean deploy
    ```
 
    The `release` profile adds the sources and javadoc jars, signs everything (GPG asks for the
    passphrase) and uploads the bundle. The build waits until the portal has validated it.
 3. Portal → *Deployments*: check the files (jar, pom, sources, javadoc, `.asc` signatures), then
-   *Publish*. It shows up on repo1.maven.org within about 30 minutes.
+   *Publish*. It shows up on repo1.maven.org within about 30 minutes; the changelog date is
+   the day it was published.
 4. Tag the release commit `vX.Y.Z` (`git tag -a vX.Y.Z -m "brxm-markdown-import X.Y.Z"`), push the
    tag, and make a GitHub release with the changelog section.
 5. In a second pull request, set the next snapshot version (`X.Y.(Z+1)-SNAPSHOT`):
