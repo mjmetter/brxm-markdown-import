@@ -18,14 +18,14 @@ How it was built, with the workflow skill: [Building a tool with my own workflow
 - `bin/md-import` is a small bash script that sends a file and writes the id of a new document back into it,
   so the next run updates the same document.
 
-Status: tested with brXM **16.1.0 community edition** (see "Tested"). It relies on brXM 16.1 internals (see
+Status: tested with brXM **16.1.0 and 16.1.1 community edition** (see "Tested"). It relies on brXM 16.1 internals (see
 "Notes").
 
 ## Tested
 
 Unit tests (`mvn verify`) cover the front matter parsing, Markdown rendering, field mapping, the create and
-update rules, the REST mapping and the send script. The workflow part was verified by hand against a running
-brXM 16.1.0 community edition CMS, with one admin user:
+update rules, the REST mapping and the send script. The workflow part of 1.0.0 was verified by hand against a
+running brXM 16.1.0 community edition CMS, with one admin user:
 
 - Tested: `401` without or with wrong credentials; create (`201`, id written back, draft and unpublished
   variants, fields, rich text, display name); unknown field (`400`, nothing created); update (`200`, preview
@@ -33,30 +33,31 @@ brXM 16.1.0 community edition CMS, with one admin user:
   (`400`).
 - Not tested: `403` for a user without the author role, and `409 document-in-use` for a document another user
   has open in the editor (both need a second user).
+- 1.0.1 against brXM 16.1.1 community edition: `401` without or with wrong credentials, unknown field
+  (`400`), create (`201`), update (`200`). The stored rich text was identical to that of the same
+  Markdown imported with 1.0.0.
 - Other brXM versions: untested.
 
 ## Install
 
-1. Build and install it:
-
-   ```
-   mvn install
-   ```
-
-   Needs Java 17. The jar is self-contained apart from the brXM libraries: commonmark is shaded and relocated
-   into it.
-
-2. Add it to the CMS webapp of your project (`cms/pom.xml`):
+1. Add it to the CMS webapp of your project (`cms/pom.xml`):
 
    ```xml
    <dependency>
      <groupId>nl.michaelmetternich</groupId>
      <artifactId>brxm-markdown-import</artifactId>
-     <version>1.0.0</version>
+     <version>1.0.1</version>
    </dependency>
    ```
 
-3. Rebuild and restart the CMS once. The module registers itself through its own HCM module
+   It is on Maven Central, which every Maven build uses by default: no extra repository needed. Needs
+   Java 17. The jar is self-contained apart from the brXM libraries: commonmark is shaded and relocated
+   into it, so it adds no dependencies to your project.
+
+   To build it yourself instead: clone this repository, run `mvn install` and use the version in
+   `pom.xml`.
+
+2. Rebuild and restart the CMS once. The module registers itself through its own HCM module
    (`hcm-module.yaml`, `hcm-config/markdown-import-module.yaml`); afterwards
    `/hippo:configuration/hippo:modules/markdown-import` exists in the console.
 
