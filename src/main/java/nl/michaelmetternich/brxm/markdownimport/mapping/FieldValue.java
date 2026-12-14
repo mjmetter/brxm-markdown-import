@@ -28,4 +28,12 @@ public sealed interface FieldValue {
 
     record HtmlValue(String path, String html) implements FieldValue {
     }
+
+    /** An image field as the front matter gives it: a reference to a file sent with the request. */
+    record ImageFileValue(String path, String file) implements FieldValue {
+    }
+
+    /** An image field ready to write: the id (handle UUID) of the image in the gallery. */
+    record ImageLinkValue(String path, String imageId) implements FieldValue {
+    }
 }

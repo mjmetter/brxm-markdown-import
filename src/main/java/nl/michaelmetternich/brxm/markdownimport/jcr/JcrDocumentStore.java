@@ -1,20 +1,40 @@
 package nl.michaelmetternich.brxm.markdownimport.jcr;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import javax.jcr.Item;
 import javax.jcr.ItemNotFoundException;
 import javax.jcr.Node;
+import javax.jcr.NodeIterator;
 import javax.jcr.RepositoryException;
 import javax.jcr.Session;
+import javax.jcr.nodetype.NodeDefinition;
+import javax.jcr.nodetype.NodeType;
+import javax.jcr.query.Query;
 
+import org.hippoecm.frontend.editor.plugins.resource.ResourceHelper;
+import org.hippoecm.frontend.plugins.gallery.imageutil.ImageBinary;
+import org.hippoecm.frontend.plugins.gallery.model.GalleryException;
+import org.hippoecm.frontend.plugins.gallery.processor.ScalingGalleryProcessor;
 import org.hippoecm.repository.api.Document;
 import org.hippoecm.repository.api.HippoNode;
 import org.hippoecm.repository.api.HippoWorkspace;
 import org.hippoecm.repository.api.WorkflowException;
 import org.hippoecm.repository.api.WorkflowManager;
+import org.hippoecm.repository.gallery.GalleryWorkflow;
 import org.hippoecm.repository.standardworkflow.DefaultWorkflow;
 import org.hippoecm.repository.standardworkflow.FolderWorkflow;
 import org.onehippo.cms7.services.HippoServiceRegistry;
@@ -28,8 +48,11 @@ import nl.michaelmetternich.brxm.markdownimport.DocumentInUseException;
 import nl.michaelmetternich.brxm.markdownimport.DocumentStore;
 import nl.michaelmetternich.brxm.markdownimport.ImportException;
 import nl.michaelmetternich.brxm.markdownimport.StoredDocument;
-import nl.michaelmetternich.brxm.markdownimport.mapping.FieldValue;
+import nl.michaelmetternich.brxm.markdownimport.image.GalleryImage;
+import nl.michaelmetternich.brxm.markdownimport.image.ImageFile;
+import nl.michaelmetternich.brxm.markdownimport.image.ImageRules;
 import nl.michaelmetternich.brxm.markdownimport.mapping.FieldValue.*;
+import nl.michaelmetternich.brxm.markdownimport.mapping.FieldValue;
 import nl.michaelmetternich.brxm.markdownimport.mapping.MappedFields;
 import nl.michaelmetternich.brxm.markdownimport.model.DocumentTypeSpec;
 
@@ -47,11 +70,24 @@ public final class JcrDocumentStore implements DocumentStore {
     private static final String HTML = "hippostd:html";
     private static final String HTML_CONTENT = "hippostd:content";
     private static final String PUBLISH_PERMISSION = "hippo:editor";
+    private static final String IMAGE_GALLERY = "hippogallery:stdImageGallery";
+    private static final String IMAGE_SET = "hippogallery:imageset";
+    private static final String GALLERY_IMAGE = "hippogallery:image";
+    private static final String ORIGINAL = "hippogallery:original";
+    private static final String IMAGE_LINK = "hippogallerypicker:imagelink";
+    private static final String DOCBASE = "hippo:docbase";
+    private static final String EMPTY_DOCBASE = "cafebabe-cafe-babe-cafe-babecafebabe";
 
     private final Session session;
+    private final ImageSettings imageSettings;
 
     public JcrDocumentStore(Session session) {
+        this(session, ImageSettings.DEFAULT);
+    }
+
+    public JcrDocumentStore(Session session, ImageSettings imageSettings) {
         this.session = session;
+        this.imageSettings = imageSettings;
     }
 
     @Override
@@ -202,6 +238,257 @@ public final class JcrDocumentStore implements DocumentStore {
         session.refresh(true);
     }
 
+    @Override
+    public ImageRules imageRules() {
+        return imageSettings.rules();
+    }
+
+    @Override
+    public boolean galleryFolderExists(String folderPath) {
+        try {
+            return session.nodeExists(folderPath) && session.getNode(folderPath).isNodeType(IMAGE_GALLERY);
+        } catch (RepositoryException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public Optional<GalleryImage> findImage(String folderPath, String name) {
+        try {
+            String path = folderPath + "/" + name;
+            if (!session.nodeExists(path)) {
+                return Optional.empty();
+            }
+            Node handle = session.getNode(path);
+            if (!handle.isNodeType(HANDLE) || !handle.hasNode(name) || !handle.getNode(name).isNodeType(IMAGE_SET)) {
+                // Something else has this name: treat it as a different image, never overwrite it.
+                return Optional.of(new GalleryImage(handle.getIdentifier(), path, ""));
+            }
+            return Optional.of(new GalleryImage(handle.getIdentifier(), path, originalSha256(handle.getNode(name))));
+        } catch (RepositoryException | IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public Optional<String> linkedImage(StoredDocument document, String fieldPath) {
+        try {
+            Node handle = session.getNodeByIdentifier(document.id());
+            Node variant = previewVariant(handle);
+            if (variant == null || !variant.hasNode(fieldPath) || !variant.getNode(fieldPath).hasProperty(DOCBASE)) {
+                return Optional.empty();
+            }
+            String docbase = variant.getNode(fieldPath).getProperty(DOCBASE).getString();
+            return docbase.isBlank() || docbase.equals(EMPTY_DOCBASE) ? Optional.empty() : Optional.of(docbase);
+        } catch (RepositoryException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public boolean imageLinkedElsewhere(String imageId, String documentId) {
+        if (!imageId.matches("[0-9a-fA-F-]+")) {
+            return true;
+        }
+        try {
+            @SuppressWarnings("deprecation") // XPath is deprecated in JCR 2 but is what the repository indexes best
+            Query query = session.getWorkspace().getQueryManager().createQuery(
+                    "/jcr:root/content//*[@hippo:docbase = '" + imageId + "']", Query.XPATH);
+            for (NodeIterator links = query.execute().getNodes(); links.hasNext(); ) {
+                Node handle = handleOf(links.nextNode());
+                if (handle == null || !handle.getIdentifier().equals(documentId)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RepositoryException e) {
+            throw failure(e);
+        }
+    }
+
+    private static Node handleOf(Node node) throws RepositoryException {
+        for (Node n = node; n.getDepth() > 0; n = n.getParent()) {
+            if (n.isNodeType(HANDLE)) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public String createImage(String folderPath, String name, ImageFile image) {
+        Node handle;
+        try {
+            Node folder = session.getNode(folderPath);
+            GalleryWorkflow workflow = (GalleryWorkflow) workflowManager().getWorkflow("gallery", folder);
+            if (workflow == null) {
+                throw new ImportException(403, "image-folder-not-writable", "You cannot add images to " + folderPath,
+                        "imageFolder");
+            }
+            Document item = workflow.createGalleryItem(name, galleryType(folder), image.fileName());
+            session.refresh(true);
+            Node created = item.getNode(session);
+            handle = created.isNodeType(HANDLE) ? created : created.getParent();
+        } catch (RepositoryException | WorkflowException | IOException e) {
+            throw failure(e);
+        }
+        String handlePath = "(unknown path)";
+        try {
+            handlePath = handle.getPath();
+            writeImage(handle.getNode(handle.getName()), image);
+            return handle.getIdentifier();
+        } catch (RepositoryException | GalleryException | RuntimeException e) {
+            log.error("Storing the image {} failed; removing the empty image", handlePath, e);
+            removeQuietly(handle);
+            throw new ImportException(500, "repository-error", "The image could not be stored (see the CMS log)");
+        }
+    }
+
+    @Override
+    public void replaceImage(GalleryImage existing, ImageFile image) {
+        try {
+            Node handle = session.getNodeByIdentifier(existing.id());
+            writeImage(handle.getNode(handle.getName()), image);
+        } catch (RepositoryException | GalleryException | RuntimeException e) {
+            try {
+                session.refresh(false);
+            } catch (RepositoryException ignored) {
+                // the error below is what matters
+            }
+            log.error("Replacing the image {} failed", existing.path(), e);
+            throw new ImportException(500, "repository-error", "The image could not be replaced (see the CMS log)");
+        }
+    }
+
+    /**
+     * Writes the original and every variant (thumbnail, custom sizes) the way the CMS upload does
+     * ({@code AbstractGalleryProcessor.makeImage}), with the CMS's own scaling. makeImage itself can't be used here:
+     * it finds the variants through the editor's type store, which needs a CMS UI (Wicket) session that a REST
+     * request doesn't have. The variants are read from the JCR node type instead.
+     */
+    private void writeImage(Node imageSet, ImageFile image) throws RepositoryException, GalleryException {
+        ScalingGalleryProcessor processor = imageSettings.processor();
+        Node original = primaryChild(imageSet);
+        ImageBinary binary = new ImageBinary(imageSet, new ByteArrayInputStream(image.content()), image.fileName(),
+                image.mimeType());
+        try {
+            String mimeType = binary.getMimeType();
+            String fileName = binary.getFileName();
+            ResourceHelper.setDefaultResourceProperties(original, mimeType, binary, fileName);
+            processor.initGalleryNode(imageSet, binary.getStream(), mimeType, fileName);
+            Calendar modified = original.getProperty("jcr:lastModified").getDate();
+            processor.initGalleryResource(original, binary.getStream(), mimeType, fileName, modified);
+            for (Map.Entry<String, String> variant : variants(imageSet, original.getName()).entrySet()) {
+                Node node = imageSet.hasNode(variant.getKey()) ? imageSet.getNode(variant.getKey())
+                        : imageSet.addNode(variant.getKey(), variant.getValue());
+                processor.initGalleryResource(node, binary.getStream(), mimeType, fileName, modified);
+            }
+        } finally {
+            binary.dispose();
+        }
+        session.save();
+    }
+
+    /** The node the imageset type names as its primary item: the original. */
+    private static Node primaryChild(Node imageSet) throws RepositoryException, GalleryException {
+        List<NodeType> types = new ArrayList<>();
+        types.add(imageSet.getPrimaryNodeType());
+        types.addAll(List.of(imageSet.getPrimaryNodeType().getSupertypes()));
+        for (NodeType type : types) {
+            String name = type.getPrimaryItemName();
+            if (name != null && imageSet.hasNode(name)) {
+                return imageSet.getNode(name);
+            }
+        }
+        throw new GalleryException("No original image node in " + imageSet.getPath());
+    }
+
+    /**
+     * The variants to (re)generate, name to node type: every named child of type hippogallery:image the imageset
+     * type declares, plus image children it already has; the original excluded.
+     */
+    private static Map<String, String> variants(Node imageSet, String originalName) throws RepositoryException {
+        Map<String, String> variants = new LinkedHashMap<>();
+        for (NodeDefinition child : imageSet.getPrimaryNodeType().getChildNodeDefinitions()) {
+            if ("*".equals(child.getName())) {
+                continue;
+            }
+            for (NodeType required : child.getRequiredPrimaryTypes()) {
+                if (required.isNodeType(GALLERY_IMAGE)) {
+                    NodeType type = child.getDefaultPrimaryType();
+                    variants.put(child.getName(), (type != null ? type : required).getName());
+                    break;
+                }
+            }
+        }
+        for (NodeIterator children = imageSet.getNodes(); children.hasNext(); ) {
+            Node child = children.nextNode();
+            if (child.isNodeType(GALLERY_IMAGE)) {
+                variants.putIfAbsent(child.getName(), child.getPrimaryNodeType().getName());
+            }
+        }
+        variants.remove(originalName);
+        return variants;
+    }
+
+    private static String galleryType(Node folder) throws RepositoryException {
+        if (folder.hasProperty("hippostd:gallerytype")) {
+            javax.jcr.Value[] types = folder.getProperty("hippostd:gallerytype").getValues();
+            if (types.length > 0) {
+                return types[0].getString();
+            }
+        }
+        return IMAGE_SET;
+    }
+
+    private static String originalSha256(Node imageSet) throws RepositoryException, IOException {
+        Node original = null;
+        if (imageSet.hasNode(ORIGINAL)) {
+            original = imageSet.getNode(ORIGINAL);
+        } else {
+            Item primary = imageSet.getPrimaryItem();
+            if (primary.isNode()) {
+                original = (Node) primary;
+            }
+        }
+        if (original == null || !original.hasProperty("jcr:data")) {
+            return "";
+        }
+        try (InputStream in = original.getProperty("jcr:data").getBinary().getStream();
+             DigestInputStream digest = new DigestInputStream(in, MessageDigest.getInstance("SHA-256"))) {
+            digest.transferTo(java.io.OutputStream.nullOutputStream());
+            return HexFormat.of().formatHex(digest.getMessageDigest().digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The variant the editor shows: unpublished if there is one, else published, else the draft. */
+    private static Node previewVariant(Node handle) throws RepositoryException {
+        Node fallback = null;
+        for (NodeIterator it = handle.getNodes(handle.getName()); it.hasNext(); ) {
+            Node v = it.nextNode();
+            String state = v.hasProperty("hippostd:state") ? v.getProperty("hippostd:state").getString() : "";
+            if (state.equals("unpublished")) {
+                return v;
+            }
+            if (fallback == null || state.equals("published")) {
+                fallback = v;
+            }
+        }
+        return fallback;
+    }
+
+    private void removeQuietly(Node handle) {
+        try {
+            session.refresh(false);
+            handle.remove();
+            session.save();
+        } catch (RepositoryException | RuntimeException e) {
+            log.warn("Could not remove the incomplete image; delete it in the CMS", e);
+        }
+    }
+
     private WorkflowManager workflowManager() throws RepositoryException {
         return ((HippoWorkspace) session.getWorkspace()).getWorkflowManager();
     }
@@ -220,6 +507,14 @@ public final class JcrDocumentStore implements DocumentStore {
             node.setProperty(path, v.value());
         } else if (value instanceof DoubleValue v) {
             node.setProperty(path, v.value());
+        } else if (value instanceof ImageLinkValue v) {
+            Node link = node.hasNode(path) ? node.getNode(path) : node.addNode(path, IMAGE_LINK);
+            link.setProperty(DOCBASE, v.imageId());
+            for (String empty : new String[] {"hippo:facets", "hippo:modes", "hippo:values"}) {
+                if (!link.hasProperty(empty)) {
+                    link.setProperty(empty, new String[0]);
+                }
+            }
         } else if (value instanceof HtmlValue v) {
             Node html = node.hasNode(path) ? node.getNode(path) : node.addNode(path, HTML);
             html.setProperty(HTML_CONTENT, RichTextFilter.filter(v.html()));

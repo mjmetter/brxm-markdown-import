@@ -76,6 +76,12 @@ public final class FieldMapper {
             return new StringListValue(path, list.stream().map(v -> text(key, v)).toList());
         }
         return switch (spec.kind()) {
+            case IMAGE_LINK -> {
+                if (value instanceof String s && !s.isBlank()) {
+                    yield new ImageFileValue(path, s.trim());
+                }
+                throw invalid(key, "expects the path of an image file sent with the request");
+            }
             case STRING -> spec.multiple() ? new StringListValue(path, List.of(text(key, value)))
                     : new StringValue(path, text(key, value));
             case DATE -> new DateValue(path, date(key, value));

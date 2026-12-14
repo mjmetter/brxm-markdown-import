@@ -9,6 +9,10 @@
 #
 # When a document is created and the file has no "id:" in its front matter, the id of the new document
 # is written into the file, so the next run updates the same document.
+#
+# Images: a front matter value that is a relative path to a .png, .jpg, .jpeg or .gif file next to the
+# Markdown file (e.g. "image: images/hero.png") is sent along in the same request (multipart), for the
+# document's image field. Paths may only contain letters, digits, '.', '_', '-' and '/'.
 set -euo pipefail
 
 usage() {
@@ -49,10 +53,36 @@ fi
 escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 user_pass="$(escape "${MD_IMPORT_USER}:${MD_IMPORT_PASSWORD}")"
 
+# Image files the front matter refers to: relative paths to existing files next to the Markdown file.
+dir="$(dirname "$file")"
+images=()
+while IFS= read -r ref; do
+  case "$ref" in
+    /*|*..*) continue ;;
+  esac
+  if [ -f "$dir/$ref" ]; then
+    images+=("$ref")
+  fi
+done < <(awk 'NR==1 {next} /^(---|\.\.\.)[ \t\r]*$/ {exit} {print}' "$file" |
+  sed -n -E "s/^[A-Za-z0-9_:-]+:[ \t]+[\"']?([A-Za-z0-9._/-]+\.([Pp][Nn][Gg]|[Jj][Pp][Ee]?[Gg]|[Gg][Ii][Ff]))[\"']?[ \t\r]*$/\1/p")
+
+if [ ${#images[@]} -eq 0 ]; then
+  body_args=(-H 'Content-Type: text/markdown; charset=utf-8' --data-binary "@${file}")
+else
+  case "$file" in
+    *[\;,\"]*) echo "md-import: with images, the file path must not contain ; , or \"" >&2; exit 2 ;;
+  esac
+  # One multipart request: the Markdown and its images. The header is required by the endpoint for
+  # multipart requests (a browser form on another site can't set it).
+  body_args=(-H 'X-Requested-By: md-import' -F "markdown=@${file};type=text/markdown;filename=$(basename "$file")")
+  for ref in "${images[@]}"; do
+    body_args+=(-F "file=@${dir}/${ref};filename=${ref}")
+  done
+  echo "md-import: sending ${#images[@]} image(s): ${images[*]}" >&2
+fi
+
 response="$(printf 'user = "%s"\nurl = "%s"\n' "$user_pass" "$(escape "$url")" |
-  curl -sS -K - -X POST \
-    -H 'Content-Type: text/markdown; charset=utf-8' \
-    --data-binary "@${file}" \
+  curl -sS -K - -X POST "${body_args[@]}" \
     -w '\n%{http_code}')" || { echo "md-import: request failed" >&2; exit 1; }
 
 status="${response##*$'\n'}"
@@ -68,7 +98,8 @@ echo "$body"
 if [ "$status" = "201" ]; then
   # Is there an "id:" line inside the front matter (between the opening and closing marker)?
   has_id="$(awk 'NR==1 {next} /^(---|\.\.\.)[ \t\r]*$/ {exit} /^id:/ {print "yes"; exit}' "$file")"
-  id="$(printf '%s' "$body" | sed -n 's/.*"id" *: *"\([0-9a-fA-F-]*\)".*/\1/p' | head -n 1)"
+  # The document's id is the response's first "id" (the "images" list after it has ids too).
+  id="$(printf '%s' "$body" | sed -n 's/^{ *"id" *: *"\([0-9a-fA-F-]*\)".*/\1/p' | head -n 1)"
   if [ -z "$has_id" ] && [ -n "$id" ]; then
     tmp="$(mktemp "${file}.XXXXXX")"
     awk -v id="$id" 'NR==1 {print; print "id: " id; next} {print}' "$file" > "$tmp"

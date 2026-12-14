@@ -5,13 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Color;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import nl.michaelmetternich.brxm.markdownimport.image.GalleryImage;
+import nl.michaelmetternich.brxm.markdownimport.image.TestImages;
+import nl.michaelmetternich.brxm.markdownimport.image.UploadedFile;
 import nl.michaelmetternich.brxm.markdownimport.mapping.FieldMapper;
 import nl.michaelmetternich.brxm.markdownimport.mapping.FieldValue;
 
@@ -27,7 +32,7 @@ class ImportServiceTest {
     @BeforeEach
     void setUp() {
         store = new FakeDocumentStore();
-        service = new ImportService(store, "/content/documents", new FieldMapper(ZoneId.of("Europe/Amsterdam")));
+        service = new ImportService(store, "/content/documents", "/content/gallery", new FieldMapper(ZoneId.of("Europe/Amsterdam")));
     }
 
     private ImportException failure(String markdown, boolean publish) {
@@ -193,5 +198,111 @@ class ImportServiceTest {
         assertEquals(409, e.status());
         assertEquals("document-in-use", e.code());
         assertTrue(e.getMessage().contains("editor1"));
+    }
+
+    // --- hero images ---
+
+    private static final String GALLERY = "/content/gallery/website";
+    private static final String WITH_IMAGE = NEW_DOC.replace("introduction: Intro\n",
+            "introduction: Intro\nimage: images/hero.png\nimageFolder: website\n");
+    private static final byte[] HERO = TestImages.png(Color.ORANGE);
+
+    private static Map<String, UploadedFile> hero(byte[] content) {
+        return Map.of("images/hero.png", new UploadedFile("images/hero.png", content));
+    }
+
+    private ImportException imageFailure(String markdown, Map<String, UploadedFile> files) {
+        ImportException e = assertThrows(ImportException.class, () -> service.importMarkdown(markdown, files, false));
+        assertTrue(store.calls.isEmpty(), "nothing may be written, but: " + store.calls);
+        return e;
+    }
+
+    private static String updateOf(StoredDocument doc) {
+        return WITH_IMAGE.replace("---\ntype:", "---\nid: " + doc.id() + "\ntype:");
+    }
+
+    @Test
+    void createsTheImageFirstThenLinksItFromTheDocument() {
+        ImportResult result = service.importMarkdown(WITH_IMAGE, hero(HERO), false);
+        assertEquals(List.of("createImage " + GALLERY + "/hero.png", "create"), store.calls);
+        String imageId = store.images.get(GALLERY + "/hero.png").id();
+        assertTrue(store.written.get(0).values().contains(new FieldValue.ImageLinkValue("website:image", imageId)));
+        assertEquals(List.of(new ImportResult.ImportedImage("website:image", imageId, GALLERY + "/hero.png",
+                "created")), result.images());
+    }
+
+    @Test
+    void reusesAnIdenticalImageWithoutWritingIt() {
+        GalleryImage existing = store.addImage(GALLERY, "hero.png", HERO);
+        ImportResult result = service.importMarkdown(WITH_IMAGE, hero(HERO), false);
+        assertEquals(List.of("create"), store.calls);
+        assertEquals("unchanged", result.images().get(0).action());
+        assertEquals(existing.id(), result.images().get(0).id());
+    }
+
+    @Test
+    void neverOverwritesADifferentImageAnotherDocumentMayUse() {
+        store.addImage(GALLERY, "hero.png", TestImages.png(Color.BLUE));
+        assertEquals("image-exists", imageFailure(WITH_IMAGE, hero(HERO)).code());
+        // Updating a document that links to some other image doesn't make it ours either.
+        StoredDocument doc = store.add(FOLDER, "hello-world", "Hello World");
+        store.links.put(doc.id() + "|website:image", "some-other-image");
+        assertEquals(409, imageFailure(updateOf(doc), hero(HERO)).status());
+    }
+
+    @Test
+    void replacesTheImageThisDocumentAlreadyShowsWhenItChanged() {
+        GalleryImage existing = store.addImage(GALLERY, "hero.png", TestImages.png(Color.BLUE));
+        StoredDocument doc = store.add(FOLDER, "hello-world", "Hello World");
+        store.links.put(doc.id() + "|website:image", existing.id());
+        ImportResult result = service.importMarkdown(updateOf(doc), hero(HERO), false);
+        assertEquals(List.of("replaceImage " + GALLERY + "/hero.png", "update"), store.calls);
+        assertEquals("replaced", result.images().get(0).action());
+        assertEquals(existing.id(), result.images().get(0).id());
+    }
+
+    @Test
+    void neverReplacesAnImageOtherDocumentsShowToo() {
+        GalleryImage existing = store.addImage(GALLERY, "hero.png", TestImages.png(Color.BLUE));
+        StoredDocument doc = store.add(FOLDER, "hello-world", "Hello World");
+        store.links.put(doc.id() + "|website:image", existing.id());
+        store.sharedImages.add(existing.id());
+        ImportException e = imageFailure(updateOf(doc), hero(HERO));
+        assertEquals(409, e.status());
+        assertEquals("image-shared", e.code());
+        // the same content is still fine: nothing changes for anyone
+        assertEquals("unchanged", service.importMarkdown(updateOf(doc), hero(TestImages.png(Color.BLUE)), false)
+                .images().get(0).action());
+    }
+
+    @Test
+    void imageProblemsAreFoundBeforeAnythingIsWritten() {
+        assertEquals("missing-image-folder", imageFailure(WITH_IMAGE.replace("imageFolder: website\n", ""),
+                hero(HERO)).code());
+        assertEquals("image-folder-not-found", imageFailure(WITH_IMAGE.replace("imageFolder: website",
+                "imageFolder: elsewhere"), hero(HERO)).code());
+        assertEquals("invalid-folder", imageFailure(WITH_IMAGE.replace("imageFolder: website",
+                "imageFolder: ../documents"), hero(HERO)).code());
+        assertEquals("image-not-sent", imageFailure(WITH_IMAGE, Map.of()).code());
+        assertEquals("invalid-image", imageFailure(WITH_IMAGE, hero("nope".getBytes())).code());
+        // A document problem found after the images were planned still writes nothing.
+        store.add(FOLDER, "hello-world", "Hello World");
+        assertEquals("name-exists", imageFailure(WITH_IMAGE, hero(HERO)).code());
+    }
+
+    @Test
+    void imageFieldNeedsAPath() {
+        assertFailure(400, "invalid-value", NEW_DOC.replace("introduction: Intro\n",
+                "introduction: Intro\nimage: 3\nimageFolder: website\n"));
+    }
+
+    @Test
+    void warnsAboutAnUnusedFileOrImageFolder() {
+        ImportResult result = service.importMarkdown(NEW_DOC.replace("introduction: Intro\n",
+                "introduction: Intro\nimageFolder: website\n"), hero(HERO), false);
+        assertEquals(List.of("'images/hero.png' was sent but no field refers to it",
+                "'imageFolder' is ignored: no image field is set"), result.warnings());
+        assertEquals(List.of("create"), store.calls);
+        assertTrue(result.images().isEmpty());
     }
 }

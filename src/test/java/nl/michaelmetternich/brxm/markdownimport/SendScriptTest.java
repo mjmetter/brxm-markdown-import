@@ -31,7 +31,8 @@ class SendScriptTest {
     private static final String ID = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
     private static final Path SCRIPT = Path.of("bin", "md-import").toAbsolutePath();
 
-    record Received(String method, String uriWithQuery, String authorization, String contentType, String body) {
+    record Received(String method, String uriWithQuery, String authorization, String contentType, String body,
+                    String requestedBy) {
     }
 
     private HttpServer server;
@@ -51,7 +52,8 @@ class SendScriptTest {
             received.set(new Received(exchange.getRequestMethod(), exchange.getRequestURI().toString(),
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
-                    new String(body, StandardCharsets.UTF_8)));
+                    new String(body, StandardCharsets.ISO_8859_1),
+                    exchange.getRequestHeaders().getFirst("X-Requested-By")));
             byte[] response = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, response.length);
@@ -115,7 +117,8 @@ class SendScriptTest {
         Received r = received.get();
         assertEquals("POST", r.method());
         assertEquals("/cms/ws/markdown-import/documents", r.uriWithQuery());
-        assertEquals("---\ntitle: Hello\n---\nBody ünïcode\n", r.body());
+        assertEquals("---\ntitle: Hello\n---\nBody ünïcode\n",
+                new String(r.body().getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
         assertTrue(r.contentType().startsWith("text/markdown"));
         assertTrue(run.stdout().contains(ID));
     }
@@ -188,5 +191,52 @@ class SendScriptTest {
         assertTrue(run.stderr().contains("name-exists"));
         assertFalse(run.stdout().contains("name-exists"));
         assertEquals(content, Files.readString(file));
+    }
+
+    // --- images ---
+
+    @Test
+    void sendsTheImageTheFrontMatterRefersToInOneMultipartRequest() throws Exception {
+        Files.createDirectories(dir.resolve("images"));
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        Files.write(dir.resolve("images/hero.png"), png);
+        Path file = file("---\ntitle: Hello\nimage: images/hero.png\nimageFolder: website\n---\nBody\n");
+        // as the endpoint answers: the image has an id of its own, after the document's
+        responseBody = "{\"id\":\"" + ID + "\",\"created\":true,\"warnings\":[],\"images\":[{\"field\":"
+                + "\"website:image\",\"id\":\"0f0f0f0f-0000-0000-0000-000000000000\",\"action\":\"created\"}]}";
+        Run run = run(env(), file.toString());
+        assertEquals(0, run.exit(), run.stderr());
+        Received r = received.get();
+        assertTrue(r.contentType().startsWith("multipart/form-data"), r.contentType());
+        assertEquals("md-import", r.requestedBy());
+        assertTrue(r.body().contains("name=\"markdown\"; filename=\"article.md\""), r.body());
+        assertTrue(r.body().contains("Content-Type: text/markdown"), r.body());
+        assertTrue(r.body().contains("title: Hello\nimage: images/hero.png"), r.body());
+        assertTrue(r.body().contains("name=\"file\"; filename=\"images/hero.png\""), r.body());
+        assertTrue(r.body().contains(new String(png, StandardCharsets.ISO_8859_1)), "image bytes are sent");
+        assertTrue(run.stderr().contains("sending 1 image(s): images/hero.png"), run.stderr());
+        assertTrue(Files.readString(file).startsWith("---\nid: " + ID + "\n"), "the document's id is written back");
+    }
+
+    @Test
+    void sendsPlainMarkdownWhenNoReferencedImageExists() throws Exception {
+        // a path that isn't there, one outside the folder, one that is not an image, and a body line
+        Files.writeString(dir.resolve("notes.txt"), "x");
+        Path file = file("---\ntitle: Hello\nimage: images/missing.png\nother: ../up.png\nnote: notes.txt\n"
+                + "---\nimage: article.md\n");
+        Files.writeString(dir.resolve("up.png"), "x");
+        Run run = run(env(), file.toString());
+        assertEquals(0, run.exit(), run.stderr());
+        assertTrue(received.get().contentType().startsWith("text/markdown"), received.get().contentType());
+        assertEquals(null, received.get().requestedBy());
+    }
+
+    @Test
+    void findsQuotedImagePaths() throws Exception {
+        Files.write(dir.resolve("hero.jpg"), new byte[] {1});
+        Path file = file("---\ntitle: Hello\nimage: \"hero.jpg\"\n---\nBody\n");
+        Run run = run(env(), file.toString());
+        assertEquals(0, run.exit(), run.stderr());
+        assertTrue(received.get().body().contains("filename=\"hero.jpg\""), received.get().body());
     }
 }
