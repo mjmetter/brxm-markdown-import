@@ -17,7 +17,7 @@ before stops working or behaves differently:
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-12-11
+## [1.0.1] - 2026-12-14
 
 ### Added
 
